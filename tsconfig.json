@@ -1,0 +1,10 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",                          /* Or higher */
+    "module": "NodeNext",                        /* Enforces modern ESM rules */
+    "moduleResolution": "NodeNext",              /* Teaches TS that .js means .ts in source */
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "strict": true
+  }
+}

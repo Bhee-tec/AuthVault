@@ -1,0 +1,290 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+//
+// =======================
+// USER CORE
+// =======================
+//
+
+model User {
+id            String   @id @default(uuid())
+
+email         String   @unique
+name          String
+
+password      String
+
+status        String   @default("ACTIVE")
+
+mfaEnabled    Boolean  @default(false)
+mfaSecret     String?
+
+phone         String?
+deviceToken   String?
+
+isSuspended      Boolean   @default(false)
+suspendedAt      DateTime?
+suspendedBy      String?
+suspensionReason String?
+
+createdAt     DateTime @default(now())
+updatedAt     DateTime @updatedAt
+
+roles            UserRole[]
+sessions         Session[]
+oauth            OAuthAccount[]
+auditLogs        AuditLog[]
+notifications    Notification[]
+mfaDevices       MfaDevice[]
+
+loginAnalytics   LoginAnalytics[]
+userActivities   UserActivity[]
+
+@@index([email])
+@@index([status])
+}
+
+//
+// =======================
+// SESSION (JWT REFRESH STORAGE)
+// =======================
+//
+
+model Session {
+  id           String   @id @default(uuid())
+  userId       String
+  refreshToken String   @unique
+  expiresAt    DateTime
+  revoked      Boolean  @default(false)
+
+  user User @relation(fields: [userId], references: [id])
+
+  createdAt DateTime @default(now())
+}
+
+//
+// =======================
+// RBAC CORE (FIXED)
+// =======================
+//
+
+model Role {
+  id          String  @id @default(uuid())
+  name        String  @unique
+  description String?
+
+  users       UserRole[]
+  permissions RolePermission[]
+}
+
+model Permission {
+  id          String  @id @default(uuid())
+  name        String  @unique
+  description String?
+
+  roles RolePermission[]
+}
+
+//
+// MANY-TO-MANY: USER ↔ ROLE
+//
+model UserRole {
+  id String @id @default(uuid())
+
+  userId String
+  roleId String
+
+  user User @relation(fields: [userId], references: [id])
+  role Role @relation(fields: [roleId], references: [id])
+
+  @@unique([userId, roleId])
+  @@index([userId])
+  @@index([roleId])
+}
+//
+// MANY-TO-MANY: ROLE ↔ PERMISSION
+//
+model RolePermission {
+  id String @id @default(uuid())
+
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id])
+  permission Permission @relation(fields: [permissionId], references: [id])
+
+  @@unique([roleId, permissionId])
+}
+
+//
+// =======================
+// MFA
+// =======================
+//
+
+model MfaDevice {
+  id         String   @id @default(uuid())
+  userId     String
+  secret     String
+  type       String   @default("TOTP")
+  isVerified Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+//
+// =======================
+// OAUTH
+// =======================
+//
+
+model OAuthAccount {
+  id                 String   @id @default(cuid())
+  userId             String
+
+  provider           String
+  providerAccountId  String
+
+  accessToken        String?  @db.Text
+  refreshToken       String?  @db.Text
+  expiresAt          DateTime?
+
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model OAuthState {
+  id         String   @id @default(cuid())
+  state      String   @unique
+  provider   String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+}
+
+//
+// =======================
+// AUDIT LOGGING
+// =======================
+//
+
+model AuditLog {
+  id       String @id @default(uuid())
+  userId   String
+  action   String
+  metadata Json
+  resource   String 
+  ipAddress  String
+  userAgent  String
+
+  user User @relation(fields: [userId], references: [id])
+
+  createdAt DateTime @default(now())
+}
+
+//
+// =======================
+// NOTIFICATIONS
+// =======================
+//
+
+enum NotificationType {
+  EMAIL
+  SMS
+  PUSH
+  SECURITY_ALERT
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  type      NotificationType
+  title     String
+  message   String
+  status    String 
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  users User[]
+}
+
+//
+// =======================
+// ANALYTICS
+// =======================
+//
+
+model AnalyticsEvent {
+  id        String   @id @default(uuid())
+  type      String
+  userId    String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([type])
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model LoginAnalytics {
+  id          String   @id @default(uuid())
+  userId      String
+  ipAddress   String
+  userAgent   String
+  successful  Boolean
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model UserActivity {
+  id         String   @id @default(uuid())
+  userId     String
+  type       String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([type])
+}
+
+model SecurityMetric {
+  id         String   @id @default(uuid())
+  type       String
+  value      Int
+  createdAt  DateTime @default(now())
+
+  @@index([type])
+}
+
+
+//
+// =======================
+// ADMINACTION
+// =======================
+//
+
+model AdminAction {
+  id            String   @id @default(uuid())
+  adminId       String
+  targetUserId  String
+  action        String
+  metadata      Json
+  createdAt     DateTime @default(now())
+}
